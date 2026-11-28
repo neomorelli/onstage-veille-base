@@ -1,66 +1,89 @@
-# Veille externe de la base ONSTAGE (28/11/2026, demande de Neo après la panne de 15 h 30).
-# Toutes les 5 min : 3 essais à 30 s d'écart. Si la base ne répond à aucun : SMS + mail à Neo,
-# au plus une fois par heure pendant la panne. L'envoi passe par l'action « brevo » du pont,
-# qui ne dépend pas de la base. Le job échoue aussi, ce qui déclenche le mail de GitHub.
+# Veille externe de la base ONSTAGE (28/11/2026, demande de Neo : « sûr à 2000 % »).
+# Le 28/11, le déclencheur « schedule » de GitHub n'a lancé AUCUN contrôle en 2 h 20 : on ne s'y fie plus seul.
+#  · boucle   : un contrôle chaque MINUTE pendant 5 h 45, puis elle se relance elle-même (relance réessayée 5 fois).
+#  · controle : le « schedule » toutes les 5 min (quand GitHub le lance) fait un contrôle ET relance la boucle si elle est absente.
+#  · test     : envoie un SMS et un mail marqués TEST.
+# Alertes : SMS à Neo + mail sur contact@ (base injoignable, base très lente, base revenue), via l'action « brevo » du pont.
 name: veille-base
+run-name: veille-${{ inputs.mode || 'controle' }}
 on:
   schedule:
     - cron: '*/5 * * * *'
     - cron: '17 3 1 * *'   # entretien mensuel : garde la veille active (GitHub coupe un cron après 60 jours sans activité)
   workflow_dispatch:
     inputs:
-      test:
-        description: 'oui = envoie un SMS et un mail de test'
-        default: 'non'
+      mode:
+        description: 'boucle, controle ou test (test = SMS et mail de test)'
+        default: 'boucle'
 permissions:
   contents: write
-  actions: read
+  actions: write
+env:
+  ANON: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtjYm5laWh2Zmh0bWp2dmhoYWZmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTk5NTI4ODcsImV4cCI6MjA3NTUyODg4N30.YxCptbm7d--h8fbHI7S7g2DJ63NAmyilWiYiaP0Nbjw
+  TOK: ${{ secrets.CLAUDE_SQL_TOKEN }}
+  NUM: ${{ secrets.NEO_TEL }}
+  GH_TOKEN: ${{ github.token }}
 jobs:
-  veille:
-    if: github.event.schedule != '17 3 1 * *'
+  boucle:
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'boucle'
+    concurrency: { group: boucle, cancel-in-progress: false }
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - name: Contrôler la base chaque minute
+        run: bash veille.sh boucle
+      - name: Se relancer
+        if: always()
+        run: |
+          for i in 1 2 3 4 5; do
+            gh workflow run veille.yml -R "$GITHUB_REPOSITORY" -f mode=boucle && exit 0
+            sleep 30
+          done
+          exit 1
+
+  controle:
+    if: (github.event_name == 'schedule' && github.event.schedule != '17 3 1 * *') || (github.event_name == 'workflow_dispatch' && inputs.mode != 'boucle')
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
-      - name: Tester la base
-        id: t
-        env:
-          ANON: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtjYm5laWh2Zmh0bWp2dmhoYWZmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTk5NTI4ODcsImV4cCI6MjA3NTUyODg4N30.YxCptbm7d--h8fbHI7S7g2DJ63NAmyilWiYiaP0Nbjw
+      - uses: actions/checkout@v4
+      - name: La boucle tourne-t-elle ?
+        id: b
         run: |
-          ok=0
-          for i in 1 2 3; do
-            c=$(curl -s -o /dev/null -m 20 -w '%{http_code}' -X POST "https://kcbneihvfhtmjvvhhaff.supabase.co/rest/v1/rpc/veille_base_ping" -H "apikey: $ANON" -H "Authorization: Bearer $ANON" -H "Content-Type: application/json" -d '{}')
-            echo "essai $i : $c"
-            if [ "$c" = "200" ]; then ok=1; break; fi
-            sleep 30
-          done
-          echo "ok=$ok" >> $GITHUB_OUTPUT
+          n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow veille.yml -L 30 --json displayTitle,status \
+              -q '[.[] | select(.displayTitle=="veille-boucle" and (.status=="in_progress" or .status=="queued" or .status=="pending" or .status=="waiting"))] | length')
+          echo "boucles actives : $n"; echo "n=$n" >> $GITHUB_OUTPUT
           echo "heure=$(date -u +%Y%m%d%H)" >> $GITHUB_OUTPUT
+      - name: Relancer la boucle si elle est absente
+        if: steps.b.outputs.n == '0'
+        run: gh workflow run veille.yml -R "$GITHUB_REPOSITORY" -f mode=boucle
+      - name: Test des alertes
+        if: inputs.mode == 'test'
+        run: bash veille.sh test
+      - name: Contrôler la base
+        id: t
+        if: inputs.mode != 'test'
+        run: ALERTER=non bash veille.sh une
+        continue-on-error: true
+      # La boucle prévient déjà ; ce contrôle ne prévient que si elle est absente, une fois par heure.
       - name: Déjà prévenu cette heure-ci ?
-        if: steps.t.outputs.ok != '1' || inputs.test == 'oui'
+        if: steps.t.outcome == 'failure' && steps.b.outputs.n == '0'
         id: memo
         uses: actions/cache@v4
         with:
           path: memo.txt
-          key: alerte-${{ steps.t.outputs.heure }}-${{ inputs.test == 'oui' && github.run_id || 'panne' }}
+          key: alerte-${{ steps.b.outputs.heure }}
       - name: Prévenir Neo (SMS + mail)
-        if: (steps.t.outputs.ok != '1' || inputs.test == 'oui') && steps.memo.outputs.cache-hit != 'true'
-        env:
-          TOK: ${{ secrets.CLAUDE_SQL_TOKEN }}
-          NUM: ${{ secrets.NEO_TEL }}
-          TEST: ${{ inputs.test }}
+        if: steps.t.outcome == 'failure' && steps.b.outputs.n == '0' && steps.memo.outputs.cache-hit != 'true'
         run: |
           echo vu > memo.txt
-          P="URGENT ONSTAGE : la base ne repond plus. Reservations, paiements et connexion des membres sont coupes. Ouvre Claude Code et dis : base en panne."
-          S="URGENT : la base ONSTAGE ne répond plus"
-          if [ "$TEST" = "oui" ]; then P="TEST ONSTAGE (pas de panne) : la veille de la base marche, tu recevras ce SMS si la base ne repond plus."; S="TEST : veille de la base ONSTAGE"; fi
-          U="https://kcbneihvfhtmjvvhhaff.supabase.co/functions/v1/claude-admin-sql"
-          jq -n --arg n "$NUM" --arg c "$P" '{action:"brevo",method:"POST",path:"/v3/transactionalSMS/send",payload:{sender:"ONSTAGE",recipient:$n,content:$c,type:"transactional",tag:"veille_base_externe"}}' > sms.json
-          jq -n --arg s "$S" --arg c "$P" '{action:"brevo",method:"POST",path:"/v3/smtp/email",payload:{sender:{name:"ONSTAGE",email:"administration@onstageartist.com"},to:[{email:"contact@onstageartist.com"}],subject:$s,htmlContent:("<p><b>"+$c+"</b></p>")}}' > mail.json
-          curl -s -m 20 -X POST "$U" -H "x-claude-token: $TOK" -H "Content-Type: application/json" --data-binary @sms.json | jq -c '{ok,status}'
-          curl -s -m 20 -X POST "$U" -H "x-claude-token: $TOK" -H "Content-Type: application/json" --data-binary @mail.json | jq -c '{ok,status}'
+          source <(sed -n '/^envoyer()/,/^}/p' veille.sh); PONT="https://kcbneihvfhtmjvvhhaff.supabase.co/functions/v1/claude-admin-sql"
+          envoyer "URGENT : la base ONSTAGE ne répond plus" "URGENT ONSTAGE : la base ne repond plus. Reservations, paiements et connexion des membres sont coupes. Ouvre Claude Code et dis : base en panne."
       - name: Échouer si la base est en panne (mail de GitHub en plus)
-        if: steps.t.outputs.ok != '1'
+        if: steps.t.outcome == 'failure'
         run: exit 1
+
   entretien:
     if: github.event.schedule == '17 3 1 * *'
     runs-on: ubuntu-latest
