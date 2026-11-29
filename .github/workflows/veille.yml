@@ -31,10 +31,17 @@ jobs:
     timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
+      # 29/11 : le jeton GitHub a été refusé (401) au moment de se relancer après 5 h, la veille est restée
+      # arrêtée 5 h. On programme donc la boucle suivante DÈS LE DÉBUT, jeton neuf : elle attend en file
+      # (concurrency « boucle ») et démarre seule quand celle-ci finit. La relance de fin reste en secours.
+      - name: Programmer la boucle suivante (jeton neuf)
+        continue-on-error: true
+        run: gh workflow run veille.yml -R "$GITHUB_REPOSITORY" -f mode=boucle
       - name: Contrôler la base chaque minute
         run: bash veille.sh boucle
-      - name: Se relancer
+      - name: Se relancer (secours)
         if: always()
+        continue-on-error: true
         run: |
           for i in 1 2 3 4 5; do
             gh workflow run veille.yml -R "$GITHUB_REPOSITORY" -f mode=boucle && exit 0
