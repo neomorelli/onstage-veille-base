@@ -19,7 +19,7 @@ permissions:
   contents: write
   actions: write
 env:
-  ANON: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtjYm5laWh2Zmh0bWp2dmhoYWZmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTk5NTI4ODcsImV4cCI6MjA3NTUyODg4N30.YxCptbm7d--h8fbHI7S7g2DJ63NAmyilWiYiaP0Nbjw
+  ANON: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV0d2p3YmJwem5pc3Vyd2h4dmZzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc5MzQ5NjAsImV4cCI6MjExMzUxMDk2MH0.uQ-b_Hq32m32eD3MsWwnNMlCy9e6QKCOL5jG5EDSdZI   # 25/12 : nouvelle base etwjwbbpznisurwhxvfs (clé publique)
   TOK: ${{ secrets.CLAUDE_SQL_TOKEN }}
   NUM: ${{ secrets.NEO_TEL }}
   GH_TOKEN: ${{ github.token }}

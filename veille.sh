@@ -6,9 +6,9 @@
 #   test   : envoie un SMS et un mail marqués TEST par le même chemin
 set -u
 MODE="${1:-une}"
-URL="${URL_TEST:-https://kcbneihvfhtmjvvhhaff.supabase.co/rest/v1/rpc/veille_base_ping}"
+URL="${URL_TEST:-https://etwjwbbpznisurwhxvfs.supabase.co/rest/v1/rpc/veille_base_ping}"
 PAUSE="${PAUSE_TEST:-60}"; ATTENTE="${ATTENTE_TEST:-20}"; DUREE_BOUCLE="${MIN_TEST:-345}"
-PONT="https://kcbneihvfhtmjvvhhaff.supabase.co/functions/v1/claude-admin-sql"
+PONT="https://etwjwbbpznisurwhxvfs.supabase.co/functions/v1/claude-admin-sql"
 
 ping1() {
   curl -s -o /dev/null -m 20 -w '%{http_code} %{time_total}' -X POST "$URL" \
