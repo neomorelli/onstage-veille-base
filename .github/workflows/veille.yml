@@ -85,7 +85,7 @@ jobs:
         if: steps.t.outcome == 'failure' && steps.b.outputs.n == '0' && steps.memo.outputs.cache-hit != 'true'
         run: |
           echo vu > memo.txt
-          source <(sed -n '/^envoyer()/,/^}/p' veille.sh); PONT="https://kcbneihvfhtmjvvhhaff.supabase.co/functions/v1/claude-admin-sql"
+          source <(sed -n '/^envoyer()/,/^}/p' veille.sh); PONT="https://etwjwbbpznisurwhxvfs.supabase.co/functions/v1/claude-admin-sql"
           envoyer "URGENT : la base ONSTAGE ne répond plus" "URGENT ONSTAGE : la base ne repond plus. Reservations, paiements et connexion des membres sont coupes. Ouvre Claude Code et dis : base en panne."
       - name: Échouer si la base est en panne (mail de GitHub en plus)
         if: steps.t.outcome == 'failure'
