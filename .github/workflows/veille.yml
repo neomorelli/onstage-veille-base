@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'boucle, controle ou test (test = SMS et mail de test)'
+        description: 'boucle, controle, sites ou test (test = SMS et mail de test)'
         default: 'boucle'
 permissions:
   contents: write
@@ -69,6 +69,10 @@ jobs:
       - name: Test des alertes
         if: inputs.mode == 'test'
         run: bash veille.sh test
+      # 26/12 : mode « sites » = un contrôle des sites Neo Morelli et Edge (même fonction que la boucle), à la demande
+      - name: Contrôler les sites (Neo Morelli, Edge)
+        if: inputs.mode == 'sites'
+        run: bash veille.sh sites
       - name: Contrôler la base
         id: t
         if: inputs.mode != 'test'
