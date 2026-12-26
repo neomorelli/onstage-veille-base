@@ -1,0 +1,11 @@
+# Vérifie, sans rien envoyer, que le jeton des alertes est celui de la nouvelle base (26/12) :
+# affiche seulement le début de son empreinte sha256, à comparer à celle que Supabase montre pour CLAUDE_SQL_TOKEN.
+name: verifier-jeton
+on: workflow_dispatch
+jobs:
+  jeton:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "empreinte CLAUDE_SQL_TOKEN : $(printf '%s' "$TOK" | sha256sum | cut -c1-12)"
+        env:
+          TOK: ${{ secrets.CLAUDE_SQL_TOKEN }}
