@@ -6,6 +6,7 @@ jobs:
   jeton:
     runs-on: ubuntu-latest
     steps:
-      - run: echo "empreinte CLAUDE_SQL_TOKEN : $(printf '%s' "$TOK" | sha256sum | cut -c1-12)"
+      - run: |
+          echo "empreinte CLAUDE_SQL_TOKEN : $(printf '%s' "$TOK" | sha256sum | cut -c1-12)"
         env:
           TOK: ${{ secrets.CLAUDE_SQL_TOKEN }}
