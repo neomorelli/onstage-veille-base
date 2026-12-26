@@ -22,6 +22,7 @@ env:
   ANON: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV0d2p3YmJwem5pc3Vyd2h4dmZzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc5MzQ5NjAsImV4cCI6MjExMzUxMDk2MH0.uQ-b_Hq32m32eD3MsWwnNMlCy9e6QKCOL5jG5EDSdZI   # 25/12 : nouvelle base etwjwbbpznisurwhxvfs (clé publique)
   TOK: ${{ secrets.CLAUDE_SQL_TOKEN }}
   NUM: ${{ secrets.NEO_TEL }}
+  BREVO: ${{ secrets.BREVO_CLE }}   # 26/12 : secours si le pont de la base est tombé avec elle
   GH_TOKEN: ${{ github.token }}
 jobs:
   boucle:

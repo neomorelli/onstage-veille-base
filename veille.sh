@@ -21,13 +21,44 @@ envoyer() {
   if [ "${DRY:-0}" = 1 ]; then echo "ALERTE_SIMULEE : $sujet"; return 0; fi
   jq -n --arg n "$NUM" --arg c "$texte" '{action:"brevo",method:"POST",path:"/v3/transactionalSMS/send",payload:{sender:"ONSTAGE",recipient:$n,content:$c,type:"transactional",tag:"veille_base_externe"}}' > sms.json
   jq -n --arg s "$sujet" --arg c "$texte" '{action:"brevo",method:"POST",path:"/v3/smtp/email",payload:{sender:{name:"ONSTAGE",email:"administration@onstageartist.com"},to:[{email:"contact@onstageartist.com"}],subject:$s,htmlContent:("<p><b>"+$c+"</b></p>")}}' > mail.json
-  for f in sms.json mail.json; do
+  local fichiers="sms.json mail.json"; [ "${MAIL_SEUL:-0}" = 1 ] && fichiers="mail.json"
+  for f in $fichiers; do
+    local parti=0
     for essai in 1 2 3; do
       r=$(curl -s -m 20 -X POST "$PONT" -H "x-claude-token: $TOK" -H "Content-Type: application/json" --data-binary @"$f")
       echo "envoi $f essai $essai : $(echo "$r" | jq -c '{ok,status}' 2>/dev/null || echo "$r" | head -c 200)"
-      echo "$r" | jq -e '.ok == true' >/dev/null 2>&1 && break
+      echo "$r" | jq -e '.ok == true' >/dev/null 2>&1 && { parti=1; break; }
       sleep 10
     done
+    # 26/12 (sortie de Lovable) : si la base est tombée, son pont l'est souvent aussi. Secours : Brevo en direct,
+    # sans passer par la base (clé BREVO_CLE dans les secrets du dépôt).
+    if [ "$parti" = 0 ] && [ -n "${BREVO:-}" ]; then
+      local chemin payload
+      chemin=$(jq -r .path "$f"); jq -c .payload "$f" > direct.json
+      code=$(curl -s -o direct-rep.json -w '%{http_code}' -m 20 -X POST "https://api.brevo.com$chemin" \
+        -H "api-key: $BREVO" -H "Content-Type: application/json" -H "accept: application/json" --data-binary @direct.json)
+      echo "secours Brevo direct $f : http $code"
+    fi
+  done
+}
+
+# 26/12 : les autres sites (Neo Morelli, Edge) n'avaient aucune veille. Mail seul (pas une urgence au sens SMS),
+# panne = 3 essais ratés sur ~1 min, et le réseau GitHub qui marche. Un mail par site et par 6 h au plus.
+declare -A DER_SITE
+sites_controle() {
+  local s code ok i
+  for s in ${SITES:-https://neomorelli.com/ https://www.edge-affiliation.com/}; do
+    ok=0
+    for i in 1 2 3; do
+      code=$(curl -s -o /dev/null -L -m 30 -w '%{http_code}' "$s")
+      case "$code" in 2*|3*) ok=1; break;; esac
+      sleep 20
+    done
+    echo "$(date -u +%H:%M:%S) site $s : $code"
+    if [ "$ok" = 0 ] && reseau_ok && [ $(( $(date +%s) - ${DER_SITE[$s]:-0} )) -gt 21600 ]; then
+      MAIL_SEUL=1 envoyer "Site en panne : $s" "ONSTAGE (veille externe) : le site $s ne repond plus (code $code, 3 essais). Ouvre-le ; si c est confirme, dis a Claude : site en panne $s."
+      DER_SITE[$s]=$(date +%s)
+    fi
   done
 }
 
@@ -96,7 +127,11 @@ case "$MODE" in
           envoyer "URGENT : la base ONSTAGE ne répond plus" "$PANNE"; der_panne=$(date +%s); alerte_envoyee=1
         fi
       fi
+      tour=$(( ${tour:-0} + 1 )); [ $(( tour % 10 )) = 1 ] && sites_controle
       sleep "$PAUSE"
     done
+    ;;
+  sites)
+    sites_controle
     ;;
 esac

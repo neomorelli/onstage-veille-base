@@ -16,3 +16,13 @@ jobs:
           echo "$r" | jq -e '.ok == true' >/dev/null
         env:
           TOK: ${{ secrets.CLAUDE_SQL_TOKEN }}
+      - name: Secours Brevo direct (lecture du compte, sans la base)
+        run: |
+          code=$(curl -s -o r.json -w '%{http_code}' -m 20 https://api.brevo.com/v3/account -H "api-key: $BREVO" -H "accept: application/json")
+          echo "Brevo direct : http $code ; offre : $(jq -c '[.plan[]?|{type,credits}]' r.json 2>/dev/null)"
+          [ "$code" = 200 ]
+        env:
+          BREVO: ${{ secrets.BREVO_CLE }}
+      - name: Sites surveillés (lecture, sans alerte)
+        run: |
+          for s in https://neomorelli.com/ https://www.edge-affiliation.com/; do echo "$s : $(curl -s -o /dev/null -L -m 30 -w '%{http_code} %{time_total}s' $s)"; done
