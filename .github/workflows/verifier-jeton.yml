@@ -1,5 +1,6 @@
-# Vérifie, sans rien envoyer, que le jeton des alertes est celui de la nouvelle base (26/12) :
-# affiche seulement le début de son empreinte sha256, à comparer à celle que Supabase montre pour CLAUDE_SQL_TOKEN.
+# Vérifie, SANS RIEN ENVOYER, la chaîne d'alerte de la veille (26/12, sortie de Lovable) :
+#  1. empreinte sha256 (12 premiers caractères) du jeton, à comparer à celle que Supabase montre pour CLAUDE_SQL_TOKEN ;
+#  2. le pont claude-admin-sql de la nouvelle base accepte ce jeton et joint Brevo (lecture du compte, GET seul).
 name: verifier-jeton
 on: workflow_dispatch
 jobs:
@@ -8,5 +9,10 @@ jobs:
     steps:
       - run: |
           echo "empreinte CLAUDE_SQL_TOKEN : $(printf '%s' "$TOK" | sha256sum | cut -c1-12)"
+          PONT="https://etwjwbbpznisurwhxvfs.supabase.co/functions/v1/claude-admin-sql"
+          r=$(curl -s -m 20 -X POST "$PONT" -H "x-claude-token: $TOK" -H "Content-Type: application/json" \
+              --data '{"action":"brevo","method":"GET","path":"/v3/account"}')
+          echo "pont brevo (lecture) : $(echo "$r" | jq -c '{ok,status,plan:[.data.plan[]?|{type,credits}]}' 2>/dev/null || echo "$r" | head -c 200)"
+          echo "$r" | jq -e '.ok == true' >/dev/null
         env:
           TOK: ${{ secrets.CLAUDE_SQL_TOKEN }}
