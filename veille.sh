@@ -62,6 +62,22 @@ sites_controle() {
   done
 }
 
+# 26/12 : certificats HTTPS (renouvelés seuls par Cloudflare ou l'hébergeur ; on vérifie qu'ils l'ont bien été).
+# Alerte mail si un certificat expire dans moins de 14 jours (le renouvellement normal se fait 30 jours avant).
+# Appelé au 1er tour de chaque boucle ; mail seulement entre 0 h et 6 h UTC, donc 1 ou 2 mails par jour au plus.
+certificats_controle() {
+  local d fin jours
+  for d in ${CERTS:-onstageartist.com www.onstageartist.com neomorelli.com www.edge-affiliation.com}; do
+    fin=$(echo | timeout 20 openssl s_client -servername "$d" -connect "$d:443" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
+    if [ -z "$fin" ]; then echo "$(date -u +%H:%M:%S) certificat $d : illisible"; continue; fi
+    jours=$(( ( $(date -d "$fin" +%s) - $(date +%s) ) / 86400 ))
+    echo "$(date -u +%H:%M:%S) certificat $d : expire le $fin (dans $jours j)"
+    if [ "$jours" -lt "${SEUIL_CERT:-14}" ] && { [ "$(date -u +%H)" -lt 6 ] || [ "${CERT_FORCER:-0}" = 1 ]; }; then
+      MAIL_SEUL=1 envoyer "Certificat HTTPS : $d expire dans $jours j" "Veille externe : le certificat HTTPS de $d expire dans $jours jours ($fin) et n a pas ete renouvele. Sans lui, le site affiche une page d erreur. Dis a Claude : certificat $d a renouveler."
+    fi
+  done
+}
+
 # 29/11 (Neo : « aucun faux SMS ») : avant toute alerte, on vérifie que le RÉSEAU du serveur GitHub marche.
 # Si deux sites témoins sont injoignables aussi, c'est GitHub qui a un souci, pas notre base : aucune alerte.
 reseau_ok() {
@@ -128,10 +144,12 @@ case "$MODE" in
         fi
       fi
       tour=$(( ${tour:-0} + 1 )); [ $(( tour % 10 )) = 1 ] && sites_controle
+      [ "$tour" = 1 ] && certificats_controle
       sleep "$PAUSE"
     done
     ;;
   sites)
     sites_controle
+    certificats_controle
     ;;
 esac
